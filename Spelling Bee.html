@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spelling Bee 英文拼字小遊戲（依年級）</title>
+<style>
+  :root{
+    --bg:#f7f8fc; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --brand:#2563eb; --good:#16a34a; --warn:#f59e0b; --bad:#ef4444; --edge:#d6dbe5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,"Microsoft JhengHei","Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:920px;margin:24px auto;padding:0 16px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  h1{margin:0;font-size:24px}
+  .tag{font-size:12px;color:#fff;background:linear-gradient(90deg,#2563eb,#60a5fa);padding:4px 10px;border-radius:999px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap}
+  .chip{background:#edf2ff;border:1px solid #c7d2fe;color:#1e3a8a;padding:6px 10px;border-radius:999px;font-weight:700}
+  .chip.muted{background:#f4f4f5;border-color:#e5e7eb;color:#6b7280}
+  .card{background:var(--card);border:1px solid var(--edge);border-radius:14px;box-shadow:0 6px 15px rgba(0,0,0,.05)}
+  .board{padding:16px}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .row + .row{margin-top:12px}
+  .hint{background:#f0f7ff;border:1px dashed #b8d0ff;padding:10px 12px;border-radius:10px;color:#1e3a8a}
+  .emoji{font-size:24px;margin-right:6px}
+  .slots{display:flex;gap:8px;flex-wrap:wrap;min-height:52px;padding:8px;border:1px dashed #e5e7eb;border-radius:10px;background:#fafafa}
+  .slot{
+    width:42px;height:42px;border:2px dashed #cbd5e1;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    font-weight:900;font-size:18px;background:#fff;cursor:pointer;user-select:none
+  }
+  .slot.filled{border-style:solid;border-color:#60a5fa}
+  .bank{display:grid;grid-template-columns:repeat(10, minmax(38px, 1fr));gap:8px}
+  .tile{
+    background:#fff;border:2px solid #94a3b8;border-radius:10px;height:42px;display:flex;align-items:center;justify-content:center;
+    font-weight:900;font-size:18px;cursor:pointer;user-select:none;transition:.1s
+  }
+  .tile:hover{transform:translateY(-1px)}
+  .tile.used{opacity:.35;pointer-events:none}
+  .btns{display:flex;gap:10px;flex-wrap:wrap}
+  button{
+    border:1px solid var(--brand);background:var(--brand);color:#fff;padding:10px 14px;border-radius:10px;font-weight:800;cursor:pointer
+  }
+  button.secondary{background:#fff;color:var(--brand)}
+  button.good{background:var(--good);border-color:var(--good)}
+  button.bad{background:var(--bad);border-color:var(--bad)}
+  .muted{color:var(--muted);font-size:12px}
+  .result{padding:12px 16px;border-top:1px solid var(--edge);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  .shake{animation:shake .18s ease-in-out 0s 2}
+  @keyframes shake{0%{transform:translateX(0)}25%{transform:translateX(-3px)}50%{transform:translateX(3px)}75%{transform:translateX(-2px)}100%{transform:translateX(0)}}
+  .stars{color:#f59e0b}
+  .progress{height:8px;background:#eef2ff;border-radius:999px;overflow:hidden}
+  .progress span{display:block;height:100%;background:linear-gradient(90deg,#60a5fa,#2563eb);width:0%}
+  .pill{padding:2px 8px;border-radius:999px;background:#f1f5f9;border:1px solid #e2e8f0;color:#334155;font-size:12px}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  select,input[type="number"]{padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-weight:700}
+
+  /* 行動裝置優化與點擊改善 */
+  button,.tile,.slot{touch-action:manipulation}
+  @media (max-width: 480px){
+    .wrap{padding:0 10px}
+    .slot,.tile{width:52px;height:52px;font-size:20px;border-radius:12px}
+    .bank{grid-template-columns:repeat(8, minmax(38px,1fr))}
+    .btns button{flex:1}
+  }
+  @media (max-width: 360px){
+    .slot,.tile{width:48px;height:48px}
+    .bank{grid-template-columns:repeat(7, minmax(36px,1fr))}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="row">
+      <h1>Spelling Bee 英文拼字小遊戲</h1>
+      <span class="tag">依年級分級 • 可選題數</span>
+    </div>
+    <div class="stats">
+      <span class="chip">得分 <b id="score">0</b></span>
+      <span class="chip muted">第 <b id="round">1</b> / <b id="total">10</b> 題</span>
+      <span class="chip muted">最佳 <b id="best">0</b></span>
+    </div>
+  </header>
+
+  <div class="card">
+    <div class="board">
+      <div class="row controls">
+        <label>年級：
+          <select id="selGrade" aria-label="選擇年級">
+            <option value="G1">小一</option>
+            <option value="G2">小二</option>
+            <option value="G3">小三</option>
+            <option value="G4">小四</option>
+            <option value="G5">小五</option>
+            <option value="G6">小六</option>
+          </select>
+        </label>
+        <label>題數：
+          <input id="inpCount" type="number" min="5" max="20" step="1" value="10" />
+        </label>
+        <button type="button" id="btnRestart" class="secondary">🔁 重新開始</button>
+      </div>
+
+      <div class="row hint">
+        <div class="emoji" id="emoji">🧩</div>
+        <div>
+          <div><b>線索</b>：<span id="hint">把字母排出正確單字</span></div>
+          <div class="muted">中文提示：<span id="zh">—</span></div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="slots" id="slots" aria-label="拼字格"></div>
+      </div>
+
+      <div class="row">
+        <div class="bank" id="bank" aria-label="字母庫"></div>
+      </div>
+
+      <div class="row btns" style="margin-top:8px">
+        <button type="button" id="btnSound">🔊 聽發音</button>
+        <button type="button" id="btnHint" class="secondary">💡 提示（首字母）</button>
+        <button type="button" id="btnShuffle" class="secondary">🔀 打亂字母</button>
+        <button type="button" id="btnClear" class="secondary">🧹 清空</button>
+        <button type="button" id="btnCheck" class="good">✅ 送出</button>
+        <button type="button" id="btnSkip" class="bad">⏭ 跳過</button>
+        <span class="pill" id="pillInfo">G1：0–1 個干擾字母</span>
+      </div>
+    </div>
+
+    <div class="result">
+      <div>上一題答案：<b id="lastAns">—</b>　<span id="lastJudge" class="stars"></span></div>
+      <div class="progress" style="flex:1;max-width:320px"><span id="prog"></span></div>
+    </div>
+  </div>
+
+  <p class="muted" style="margin-top:10px">
+    操作：點擊字母填入／點擊格子可收回字母。支援鍵盤輸入（英文字母）、Backspace 刪除、Enter 送出。
+  </p>
+</div>
+
+<script>
+/* ============================================================
+   Spelling Bee 題庫（依年級）
+   結構：{ w: '單字(小寫)', zh: '中文', emo:'表情', h:'英文線索(可省略)' }
+   ============================================================ */
+
+/* 小一（G1）— 2025 Summer Camp Spelling Bee（30 words） */
+const G1 = [
+  {w:'animal', zh:'動物', emo:'🐾'},
+  {w:'carry', zh:'攜帶', emo:'📦'},
+  {w:'eight', zh:'八', emo:'8️⃣'},
+  {w:'give', zh:'給', emo:'🎁'},
+  {w:'each', zh:'每個', emo:'🔢', h:'ea = /iː/'},
+  {w:'neat', zh:'整潔的', emo:'🧼'},
+  {w:'keep', zh:'保持', emo:'📌', h:'ee = /iː/'},
+  {w:'speak', zh:'說話', emo:'🗣️', h:'ea = /iː/'},
+  {w:'chief', zh:'首領；頭目', emo:'👑', h:'ie = /iː/'},
+  {w:'field', zh:'田野；場地', emo:'🌾', h:'ie = /iː/'},
+  {w:'sneeze', zh:'打噴嚏', emo:'🤧', h:'ee + ze'},
+  {w:'feed', zh:'餵食', emo:'🍼', h:'ee = /iː/'},
+  {w:'beat', zh:'打敗；節拍', emo:'🥁', h:'ea = /iː/'},
+  {w:'heat', zh:'熱', emo:'🔥', h:'ea = /iː/'},
+  {w:'because', zh:'因為', emo:'🔗'},
+  {w:'blue', zh:'藍色', emo:'🔵', h:'-ue 尾'},
+  {w:'into', zh:'進入', emo:'➡️'},
+  {w:'other', zh:'其他', emo:'🧩'},
+  {w:'small', zh:'小的', emo:'🐞'},
+  {w:'danger', zh:'危險', emo:'⚠️', h:'soft g'},
+  {w:'partner', zh:'夥伴', emo:'🤝'},
+  {w:'grow', zh:'成長', emo:'🌱'},
+  {w:'both', zh:'兩者都', emo:'✌️'},
+  {w:'cold', zh:'寒冷的', emo:'❄️'},
+  {w:'bold', zh:'大膽的', emo:'🦁'},
+  {w:'load', zh:'裝載；負荷', emo:'🧺', h:'oa = /oʊ/'},
+  {w:'goes', zh:'（他/她/它）去', emo:'🚶', h:'go + es'},
+  {w:'coat', zh:'外套', emo:'🧥', h:'oa = /oʊ/'},
+  {w:'snow', zh:'雪', emo:'🌨️', h:'ow = /oʊ/'},
+  {w:'most', zh:'大多數；最多', emo:'📊'}
+];
+
+/* 小二～小六（可依需要調整） */
+const G2 = [
+  {w:'rabbit', zh:'兔子', emo:'🐰'}, {w:'turtle', zh:'烏龜', emo:'🐢'}, {w:'chicken', zh:'雞', emo:'🐔'},
+  {w:'zebra', zh:'斑馬', emo:'🦓'}, {w:'panda', zh:'熊貓', emo:'🐼'}, {w:'tiger', zh:'老虎', emo:'🐯'},
+  {w:'purple', zh:'紫色', emo:'🟣'}, {w:'orange', zh:'橘色', emo:'🟠'}, {w:'yellow', zh:'黃色', emo:'🟡'},
+  {w:'green', zh:'綠色', emo:'🟢'}, {w:'black', zh:'黑色', emo:'⚫'}, {w:'white', zh:'白色', emo:'⚪'},
+  {w:'family', zh:'家庭', emo:'👪'}, {w:'mother', zh:'媽媽', emo:'👩'}, {w:'father', zh:'爸爸', emo:'👨'},
+  {w:'sister', zh:'姊妹', emo:'👧'}, {w:'brother', zh:'兄弟', emo:'👦'}, {w:'cousin', zh:'表/堂兄弟姊妹', emo:'🧑‍🤝‍🧑'},
+  {w:'school', zh:'學校', emo:'🏫'}, {w:'student', zh:'學生', emo:'🧑‍🎓'}, {w:'garden', zh:'花園', emo:'🌿'},
+  {w:'market', zh:'市場', emo:'🛒'}, {w:'cookie', zh:'餅乾', emo:'🍪'}, {w:'salad', zh:'沙拉', emo:'🥗'},
+  {w:'carrot', zh:'紅蘿蔔', emo:'🥕'}, {w:'animal', zh:'動物', emo:'🐾'}, {w:'music', zh:'音樂', emo:'🎵'},
+  {w:'window', zh:'窗戶', emo:'🪟'}, {w:'flower', zh:'花', emo:'🌸'}, {w:'lunch', zh:'午餐', emo:'🍱'}
+];
+
+const G3 = [
+  {w:'camera', zh:'相機', emo:'📷'}, {w:'library', zh:'圖書館', emo:'📖', h:'you read and borrow books'},
+  {w:'hospital', zh:'醫院', emo:'🏥'}, {w:'kitchen', zh:'廚房', emo:'🍲'}, {w:'bathroom', zh:'浴室/洗手間', emo:'🛁'},
+  {w:'bedroom', zh:'臥室', emo:'🛏️'}, {w:'computer', zh:'電腦', emo:'💻'}, {w:'playground', zh:'遊樂場', emo:'🏟️'},
+  {w:'market', zh:'市場', emo:'🧺'}, {w:'cinema', zh:'電影院', emo:'🎬'}, {w:'homework', zh:'家庭作業', emo:'📚'},
+  {w:'weekend', zh:'週末', emo:'🎉'}, {w:'airport', zh:'機場', emo:'🛫'}, {w:'afternoon', zh:'下午', emo:'🌤️'},
+  {w:'parents', zh:'父母', emo:'👪'}, {w:'strawberry', zh:'草莓', emo:'🍓'}, {w:'sandwich', zh:'三明治', emo:'🥪'},
+  {w:'telephone', zh:'電話', emo:'☎️'}, {w:'umbrella', zh:'雨傘', emo:'☂️'}, {w:'bicycle', zh:'腳踏車', emo:'🚲'},
+  {w:'museum', zh:'博物館', emo:'🏛️'}, {w:'favorite', zh:'最喜歡的', emo:'⭐'}, {w:'elephant', zh:'大象', emo:'🐘'},
+  {w:'monkey', zh:'猴子', emo:'🐒'}, {w:'vegetables', zh:'蔬菜', emo:'🥦'}, {w:'yesterday', zh:'昨天', emo:'🗓️'},
+  {w:'yellow', zh:'黃色', emo:'🟡'}, {w:'window', zh:'窗戶', emo:'🪟'}, {w:'supermarket', zh:'超市', emo:'🛒'}
+];
+
+const G4 = [
+  {w:'pretty', zh:'漂亮的', emo:'✨', h:'double t'},
+  {w:'people', zh:'人們', emo:'👥', h:'特別拼法 -eople'},
+  {w:'island', zh:'島嶼', emo:'🏝️', h:'silent s'},
+  {w:'climb', zh:'攀爬', emo:'🧗', h:'silent b'},
+  {w:'knife', zh:'刀子', emo:'🔪', h:'silent k'},
+  {w:'write', zh:'寫', emo:'✍️', h:'silent w'},
+  {w:'know', zh:'知道', emo:'🧠', h:'silent k'},
+  {w:'feather', zh:'羽毛', emo:'🪶', h:'ea=/e/'},
+  {w:'enough', zh:'足夠', emo:'✅', h:'-ough=/ʌf/'},
+  {w:'through', zh:'穿過', emo:'➡️', h:'-ough=/ruː/'},
+  {w:'daughter', zh:'女兒', emo:'👧', h:'-gh=有時 /f/ 或不發音'},
+  {w:'crocodile', zh:'鱷魚', emo:'🐊'},
+  {w:'giraffe', zh:'長頸鹿', emo:'🦒', h:'double f'},
+  {w:'chocolate', zh:'巧克力', emo:'🍫'},
+  {w:'favorite', zh:'最喜歡的', emo:'⭐'},
+  {w:'dangerous', zh:'危險的', emo:'⚠️'},
+  {w:'delicious', zh:'美味的', emo:'😋'},
+  {w:'language', zh:'語言', emo:'🗣️'},
+  {w:'mountain', zh:'山', emo:'⛰️'},
+  {w:'holiday', zh:'假期', emo:'🏖️'}
+];
+
+const G5 = [
+  {w:'believe', zh:'相信', emo:'🙏', h:'i before e'},
+  {w:'receive', zh:'收到', emo:'📩', h:'except after c'},
+  {w:'achieve', zh:'達成', emo:'🎯', h:'i before e'},
+  {w:'science', zh:'科學', emo:'🔬', h:'sci=/saɪ/'},
+  {w:'ancient', zh:'古老的', emo:'🏺'},
+  {w:'foreign', zh:'外國的', emo:'🛫', h:'g 不發音'},
+  {w:'neighbor', zh:'鄰居', emo:'🏠', h:'美式 -or'},
+  {w:'weight', zh:'重量', emo:'⚖️'},
+  {w:'height', zh:'身高', emo:'📏'},
+  {w:'separate', zh:'分開', emo:'✂️'},
+  {w:'appear', zh:'出現', emo:'✨'},
+  {w:'because', zh:'因為', emo:'🔗'},
+  {w:'beautiful', zh:'美麗的', emo:'🌷'},
+  {w:'traffic', zh:'交通', emo:'🚦'},
+  {w:'exercise', zh:'運動', emo:'🏃'}
+];
+
+const G6 = [
+  {w:'necessary', zh:'必要的', emo:'✅', h:'1 c 2 s'},
+  {w:'occasion', zh:'場合', emo:'🎉', h:'2 c 1 s'},
+  {w:'occurred', zh:'發生（過去式）', emo:'📝', h:'cc + rr + ed'},
+  {w:'embarrass', zh:'使尷尬', emo:'😳', h:'rr + ss'},
+  {w:'committee', zh:'委員會', emo:'👥', h:'mm + tt + ee'},
+  {w:'accommodate', zh:'容納；提供住宿', emo:'🏨', h:'cc + mm'},
+  {w:'conscience', zh:'良心', emo:'🧭', h:'sci=/ʃ/'},
+  {w:'environment', zh:'環境', emo:'🌿'},
+  {w:'government', zh:'政府', emo:'🏛️'},
+  {w:'restaurant', zh:'餐廳', emo:'🍽️'},
+  {w:'colonel', zh:'上校', emo:'🎖️', h:'發音像 kernel'},
+  {w:'vacuum', zh:'真空；吸塵器', emo:'🧹', h:'double u'},
+  {w:'rhythm', zh:'韻律', emo:'🥁', h:'只有 y 當母音'},
+  {w:'privilege', zh:'特權', emo:'🎗️'},
+  {w:'weird', zh:'怪異的', emo:'🤔', h:'i before e 例外'}
+];
+
+/* 年級 → 題庫映射與干擾字母策略 */
+const BANKS = { G1, G2, G3, G4, G5, G6 };
+const DECOYS = { G1:[0,1], G2:[1], G3:[1,2], G4:[1,2], G5:[1,2,3], G6:[2,3] };
+const KEY_BEST_PREFIX = 'bee_best_';
+
+/* ====== 狀態 ====== */
+let pool = [];          // 題庫抽樣
+let idx = 0;            // 目前題號
+let score = 0;
+let best = 0;
+let lastAnswer = '—';
+let grade = 'G1';
+let totalQuestions = 10;
+
+const el = (id)=>document.getElementById(id);
+const slots = el('slots');
+const bank  = el('bank');
+const scoreEl = el('score'), roundEl = el('round'), totalEl = el('total'), bestEl = el('best'), progEl = el('prog');
+const pillInfo = el('pillInfo');
+
+/* ====== 工具 ====== */
+const shuffle = arr => arr.map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+function pickDecoys(word){
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz'.split('').filter(c=>!word.includes(c));
+  const candidates = DECOYS[grade] || [1,2];
+  const n = candidates[Math.floor(Math.random()*candidates.length)];
+  return shuffle(alphabet).slice(0,n);
+}
+function speak(text){
+  try{
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = 0.70; // 慢速發音
+    u.pitch = 1.0;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }catch(_){}
+}
+function confetti(){
+  const e = document.createElement('div');
+  e.textContent = '🎉';
+  e.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);font-size:32px;opacity:0;transition:.3s';
+  document.body.appendChild(e);
+  requestAnimationFrame(()=>{ e.style.opacity=1; e.style.top='2px'; });
+  setTimeout(()=>{ e.style.opacity=0; e.style.top='-12px'; setTimeout(()=>e.remove(),260); },480);
+}
+
+/* ====== 遊戲流程 ====== */
+function loadBest(){
+  best = Number(localStorage.getItem(KEY_BEST_PREFIX+grade)||0);
+  bestEl.textContent = best;
+}
+function updateMetaPill(){
+  const d = DECOYS[grade];
+  pillInfo.textContent = `${grade}：${d[0]}–${d[d.length-1]} 個干擾字母`;
+}
+function startGame(){
+  totalQuestions = Math.max(5, Math.min(20, Number(el('inpCount').value||10)));
+  el('total').textContent = totalQuestions;
+
+  score = 0; idx = 0; lastAnswer = '—';
+  scoreEl.textContent = '0'; roundEl.textContent = '1';
+  el('lastAns').textContent = '—'; el('lastJudge').textContent = '';
+  progEl.style.width = '0%';
+
+  const WORDS = BANKS[grade] || [];
+  pool = shuffle(WORDS).slice(0, totalQuestions);
+
+  loadBest();
+  next();
+}
+function next(){
+  if(idx >= pool.length){
+    if(score > best){
+      best = score; localStorage.setItem(KEY_BEST_PREFIX+grade, best);
+    }
+    bestEl.textContent = best;
+    alert(`完成！\n年級：${grade}\n得分：${score} / ${pool.length * 10}`);
+    startGame();
+    return;
+  }
+  const q = pool[idx];
+  roundEl.textContent = String(idx+1);
+  el('emoji').textContent = q.emo || '🧩';
+  el('hint').textContent  = q.h || 'Put letters in the correct order.';
+  el('zh').textContent    = q.zh || '';
+
+  // 建 slots
+  slots.innerHTML = '';
+  for(let i=0;i<q.w.length;i++){
+    const s = document.createElement('div');
+    s.className = 'slot';
+    s.dataset.pos = i;
+    s.addEventListener('click', ()=>popFromSlot(i));
+    slots.appendChild(s);
+  }
+
+  // 建 bank：答案字母 + 干擾
+  const letters = q.w.split('');
+  const decoys = pickDecoys(q.w);
+  const bankLetters = shuffle(letters.concat(decoys));
+  bank.innerHTML = '';
+  bankLetters.forEach((ch, i)=>{
+    const t = document.createElement('div');
+    t.className = 'tile'; t.textContent = ch.toUpperCase();
+    t.dataset.char = ch; t.dataset.id = 't'+i;
+    t.addEventListener('click', ()=>pushToSlot(t));
+    bank.appendChild(t);
+  });
+}
+
+function currentAnswer(){
+  return [...slots.children].map(s=>s.dataset.char||'').join('');
+}
+
+function pushToSlot(tile){
+  const empty = [...slots.children].find(s=>!s.dataset.char);
+  if(!empty) return;
+  empty.textContent = tile.textContent;
+  empty.dataset.char = tile.dataset.char;
+  empty.classList.add('filled');
+  tile.classList.add('used');
+
+  const q = pool[idx];
+  if(currentAnswer().length === q.w.length){
+    check();
+  }
+}
+function popFromSlot(pos){
+  const s = slots.children[pos];
+  if(!s.dataset.char) return;
+  const tile = [...bank.children].find(t=>t.dataset.char===s.dataset.char && t.classList.contains('used'));
+  if(tile){ tile.classList.remove('used'); }
+  s.textContent = ''; delete s.dataset.char; s.classList.remove('filled');
+}
+
+function clearAll(){
+  [...slots.children].forEach((s,i)=>{ if(s.dataset.char) popFromSlot(i); });
+}
+function shuffleBank(){
+  const tiles = [...bank.children];
+  const arr = shuffle(tiles);
+  bank.innerHTML = ''; arr.forEach(t=>bank.appendChild(t));
+}
+function hintFirst(){
+  const q = pool[idx];
+  clearAll();
+  const first = q.w[0];
+  const tile = [...bank.children].find(t=>t.dataset.char===first && !t.classList.contains('used'));
+  if(tile) pushToSlot(tile);
+}
+function judge(correct){
+  const stars = correct ? '⭐⭐⭐ Very good!' : '再試一次～';
+  el('lastAns').textContent = pool[idx].w;
+  el('lastJudge').textContent = stars;
+}
+
+function check(){
+  const q = pool[idx];
+  const ans = currentAnswer();
+  if(ans === q.w){
+    score += 10;
+    scoreEl.textContent = String(score);
+    judge(true);
+    confetti();
+    progEl.style.width = Math.round(((idx+1)/pool.length)*100) + '%';
+    idx += 1;
+    setTimeout(next, 420);
+  }else{
+    slots.classList.add('shake');
+    setTimeout(()=>slots.classList.remove('shake'), 220);
+    judge(false);
+  }
+}
+function skip(){
+  judge(false);
+  progEl.style.width = Math.round(((idx+1)/pool.length)*100) + '%';
+  idx += 1; next();
+}
+
+/* ====== 鍵盤支援（更穩定版） ====== */
+function isEditingElement(node){
+  if(!node) return false;
+  const tag = node.tagName;
+  return node.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+document.addEventListener('keydown', (e)=>{
+  const q = pool[idx]; 
+  if(!q) return;
+  if(isEditingElement(document.activeElement)) return;
+
+  const key = e.key;
+
+  // A–Z：從字母庫抓第一個相同字母
+  if(/^[a-z]$/i.test(key)){
+    const k = key.toLowerCase();
+    const t = [...bank.children].find(t=>t.dataset.char===k && !t.classList.contains('used'));
+    if(t) pushToSlot(t);
+    return;
+  }
+  // Ctrl/Cmd + Backspace：一次清空
+  if((e.ctrlKey || e.metaKey) && key === 'Backspace'){
+    clearAll();
+    e.preventDefault();
+    return;
+  }
+  // Backspace / Delete：刪掉最後一格
+  if(key === 'Backspace' || key === 'Delete'){
+    let removed = false;
+    for(let i=slots.children.length-1;i>=0;i--){
+      if(slots.children[i].dataset.char){ 
+        popFromSlot(i); 
+        removed = true; 
+        break; 
+      }
+    }
+    if(removed) e.preventDefault();
+    return;
+  }
+  // Enter：填滿即檢查
+  if(key === 'Enter'){
+    if(currentAnswer().length === q.w.length) check();
+  }
+});
+
+/* ====== 事件綁定（安全版）與啟動 ====== */
+function bind(id, event, handler){
+  const node = document.getElementById(id);
+  if (node) node.addEventListener(event, handler);
+  else console.warn('[bind] 找不到節點：', id);
+}
+function setupBindings(){
+  bind('btnSound',   'click', ()=>{ const q=pool[idx]; if(q) speak(q.w); });
+  bind('btnHint',    'click', hintFirst);
+  bind('btnShuffle', 'click', shuffleBank);
+  bind('btnClear',   'click', clearAll);
+  bind('btnCheck',   'click', check);
+  bind('btnSkip',    'click', skip);
+  bind('btnRestart', 'click', ()=>{
+    grade = document.getElementById('selGrade').value;
+    updateMetaPill();
+    startGame();
+  });
+  bind('selGrade',   'change', ()=>{
+    grade = document.getElementById('selGrade').value;
+    updateMetaPill();
+    loadBest();
+  });
+}
+document.addEventListener('DOMContentLoaded', ()=>{
+  grade = document.getElementById('selGrade').value;
+  updateMetaPill();
+  loadBest();
+  setupBindings();   // 先綁事件，再開始遊戲
+  startGame();
+});
+</script>
+</body>
+</html>
